@@ -125,6 +125,15 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .copy{border:1px solid currentColor;background:transparent;color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700}
 .check{font-size:12px;font-weight:600}
 .check.ok{color:#15803D} .check.bad{color:var(--red)}
+.people{display:flex;flex-direction:column;gap:8px}
+.person{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.person .n{font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.person .t{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.person .e{font-size:13px;overflow-wrap:anywhere}
+.person .e a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--green)}
+.person .acts{display:flex;gap:6px;align-items:center}
+.grade{font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px;background:var(--mist)}
+.nocontact{font-size:13px;padding:10px 12px;border-radius:10px;border:1px dashed var(--line);color:var(--muted)}
 .joblink{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);text-decoration:none;border-bottom:2px solid var(--green);align-self:flex-start;overflow-wrap:anywhere}
 
 /* how + setup */
@@ -309,7 +318,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
   // ---------- render ----------
   function filtered() {
     const q = state.q.trim().toLowerCase();
-    return state.rows.filter(r => (state.filter === "All" || r.status === state.filter) && (!q || [r.company, r.job_title, r.location, r.industry].join(" ").toLowerCase().includes(q)));
+    return state.rows.filter(r => (state.filter === "All" || r.status === state.filter) && (!q || [r.company, r.job_title, r.location, r.industry].concat((r.contacts || []).map(c => c.name + " " + c.title)).join(" ").toLowerCase().includes(q)));
   }
   function renderKpis() {
     const c = s => state.rows.filter(r => r.status === s).length;
@@ -330,7 +339,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     if (!rows.some(r => String(r.id) === String(state.sel))) state.sel = rows[0].id;
     $("list").innerHTML = rows.map(r => {
       const s = Number(r.score) || 0;
-      return '<button type="button" class="item" data-id="' + esc(r.id) + '" aria-current="' + (String(r.id) === String(state.sel)) + '"><div style="min-width:0"><p class="co">' + esc(r.company) + '</p><p class="meta">' + esc(r.job_title) + " · " + esc(r.location) + (r.days_open !== "" && r.days_open != null ? " · " + esc(r.days_open) + " days open" : "") + '</p></div><div class="right"><span class="pill ' + esc(r.status) + '">' + esc(r.status) + '</span><span class="score"><span class="meter"><i style="width:' + Math.max(0, Math.min(100, s)) + '%"></i></span>' + s + "</span></div></button>";
+      return '<button type="button" class="item" data-id="' + esc(r.id) + '" aria-current="' + (String(r.id) === String(state.sel)) + '"><div style="min-width:0"><p class="co">' + esc(r.company) + '</p><p class="meta">' + esc(r.job_title) + " · " + esc(r.location) + (r.days_open !== "" && r.days_open != null ? " · " + esc(r.days_open) + " days open" : "") + ((r.contacts || []).length ? " · " + r.contacts.length + (r.contacts.length === 1 ? " contact" : " contacts") : "") + '</p></div><div class="right"><span class="pill ' + esc(r.status) + '">' + esc(r.status) + '</span><span class="score"><span class="meter"><i style="width:' + Math.max(0, Math.min(100, s)) + '%"></i></span>' + s + "</span></div></button>";
     }).join("");
   }
   function fact(k, v) { return v ? '<div class="fact"><p class="label">' + k + '</p><p class="v">' + esc(v) + "</p></div>" : ""; }
@@ -341,6 +350,12 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     let h = '<div class="detail"><div class="dh"><div class="pills"><span class="pill ' + esc(r.status) + '">' + esc(r.status) + "</span>" + (r.tier && r.status !== "Rejected" ? '<span class="pill ' + esc(r.tier) + '">' + esc(r.tier) + "</span>" : "") + '<span class="score"><span class="meter"><i style="width:' + (Number(r.score) || 0) + '%"></i></span>Score ' + (Number(r.score) || 0) + "</span></div><h2>" + esc(r.company) + '</h2><p class="meta">' + esc(r.job_title) + " · " + esc(r.location) + (r.found_on ? " · found " + esc(r.found_on) : "") + "</p></div>" +
       '<p class="why ' + esc(r.status) + '"><b>' + (r.status === "Qualified" ? "Why it qualified: " : r.status === "Review" ? "Check before calling: " : "Why it was rejected: ") + "</b>" + esc(r.why) + "</p>" +
       '<div class="facts">' + fact("Who to call", r.who_to_call) + fact("Industry", r.industry) + fact("Employees", r.employees || "Not verified") + fact("Days open", r.days_open) + fact("Found on", r.job_boards) + fact("Tools named in post", r.tools_named) + "</div>";
+    const people = r.contacts || [];
+    if (people.length) {
+      h += '<div class="people"><p class="label">Contacts (Molesets, work email + title)</p>' + people.map((c, i) => '<div class="person"><div style="min-width:0"><p class="n">' + esc(c.name) + '</p><p class="t">' + esc(c.title) + (c.state ? " · " + esc(c.state) : "") + '</p><p class="e"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a></p></div><div class="acts">' + (c.email_grade ? '<span class="grade" title="Molesets email quality grade">' + esc(c.email_grade) + "</span>" : "") + '<button type="button" class="copy" data-email="' + esc(c.email) + '">Copy email</button>' + (/^https?:\/\//.test(c.linkedin || "") ? '<a class="copy" style="text-decoration:none" href="' + esc(c.linkedin) + '" target="_blank" rel="noopener">LinkedIn ↗</a>' : "") + "</div></div>").join("") + "</div>";
+    } else if (r.status === "Qualified") {
+      h += '<p class="nocontact"><b>Contacts:</b> ' + (r.contact_status ? esc(r.contact_status) + (r.contact_note ? ". " + esc(r.contact_note) : "") : "Not looked up yet. Contacts are added after the next agent run.") + "</p>";
+    }
     if (r.quoting_evidence || r.other_duties_evidence) h += '<div class="evid"><p class="label">Evidence from the job post</p>' + (r.quoting_evidence ? '<p class="quote"><span class="label">Owns quoting</span>“' + esc(r.quoting_evidence) + "”</p>" : "") + (r.other_duties_evidence ? '<p class="quote"><span class="label">Also does</span>“' + esc(r.other_duties_evidence) + "”</p>" : "") + "</div>";
     if (r.call_opener) h += '<div class="script call"><div class="head"><p class="label">Call opener</p><button type="button" class="copy" data-copy="call">Copy</button></div><p class="body" id="txt-call">' + esc(r.call_opener) + '\n\n<span class="q">' + esc(r.call_question) + "</span></p></div>";
     if (r.email_body) h += '<div class="script mail"><div class="head"><p class="label">Email</p><button type="button" class="copy" data-copy="mail">Copy</button></div><p class="body" id="txt-mail"><b>Subject: ' + esc(r.email_subject) + "</b>\n\n" + esc(r.email_body) + '</p><p class="check ' + (ok ? "ok" : "bad") + '">' + (ok ? "Fact check passed: every number and quote is verified." : esc(r.message_check || "Not fact-checked")) + "</p></div>";
@@ -352,11 +367,17 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
   function render() { renderKpis(); renderChips(); renderList(); renderDetail(); }
 
   // ---------- CSV ----------
-  const COLS = [["found_on","Found on"],["status","Status"],["tier","Tier"],["score","Score"],["why","Why"],["company","Company"],["domain","Domain"],["employees","Employees"],["industry","Industry"],["job_title","Job title"],["location","Location"],["posted","Posted"],["days_open","Days open"],["job_boards","Job boards"],["job_link","Job link"],["quoting_evidence","Quoting evidence"],["other_duties_evidence","Other duties evidence"],["tools_named","Tools named"],["who_to_call","Who to call"],["call_opener","Call opener"],["call_question","Call question"],["email_subject","Email subject"],["email_body","Email body"],["message_check","Message check"],["source","Source"]];
+  const COLS = [["found_on","Found on"],["status","Status"],["tier","Tier"],["score","Score"],["why","Why"],["company","Company"],["domain","Domain"],["employees","Employees"],["industry","Industry"],["job_title","Job title"],["location","Location"],["posted","Posted"],["days_open","Days open"],["job_boards","Job boards"],["job_link","Job link"],["quoting_evidence","Quoting evidence"],["other_duties_evidence","Other duties evidence"],["tools_named","Tools named"],["who_to_call","Who to call"],["call_opener","Call opener"],["call_question","Call question"],["email_subject","Email subject"],["email_body","Email body"],["message_check","Message check"],["source","Source"],["contact_status","Contact status"],["c1_name","Contact 1 name"],["c1_title","Contact 1 title"],["c1_email","Contact 1 email"],["c1_linkedin","Contact 1 LinkedIn"],["c2_name","Contact 2 name"],["c2_title","Contact 2 title"],["c2_email","Contact 2 email"],["c2_linkedin","Contact 2 LinkedIn"]];
+  function csvValue(r, k) {
+    const m = /^c([12])_(name|title|email|linkedin)$/.exec(k);
+    if (m) { const c = (r.contacts || [])[Number(m[1]) - 1]; return c ? c[m[2]] : ""; }
+    if (k === "contact_status") return r.contact_status ? r.contact_status + (r.contact_note ? ": " + r.contact_note : "") : "";
+    return r[k];
+  }
   function csvCell(v) { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function downloadCsv(rows, label) {
     if (!rows.length) { notice("warn", "<b>Nothing to download.</b> This view has no prospects."); return; }
-    const lines = [COLS.map(c => c[1]).join(",")].concat(rows.map(r => COLS.map(c => csvCell(r[c[0]])).join(",")));
+    const lines = [COLS.map(c => c[1]).join(",")].concat(rows.map(r => COLS.map(c => csvCell(csvValue(r, c[0]))).join(",")));
     const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -374,6 +395,13 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     if (chip) { state.filter = chip.dataset.f; store.set("drg.filter", state.filter); render(); return; }
     const item = e.target.closest(".item");
     if (item) { state.sel = item.dataset.id; renderList(); renderDetail(); if (window.innerWidth < 900) $("detail").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    const ce = e.target.closest("[data-email]");
+    if (ce) {
+      const em = ce.dataset.email;
+      const ok = () => { ce.textContent = "Copied"; setTimeout(() => { ce.textContent = "Copy email"; }, 1500); };
+      try { navigator.clipboard.writeText(em).then(ok, () => { ce.textContent = em; }); } catch (x) { ce.textContent = em; }
+      return;
+    }
     const cp = e.target.closest("[data-copy]");
     if (cp) {
       const el = $(cp.dataset.copy === "call" ? "txt-call" : "txt-mail"); const text = el ? el.innerText : "";
