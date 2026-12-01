@@ -124,6 +124,23 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .script .q{font-weight:700}
 .copy{border:1px solid currentColor;background:transparent;color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700}
 .check{font-size:12px;font-weight:600}
+.qual{border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.qual.Qualified{box-shadow:inset 4px 0 0 var(--green)} .qual.Review{box-shadow:inset 4px 0 0 var(--yellow)} .qual.Rejected{box-shadow:inset 4px 0 0 var(--line)}
+.qrow{display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 10px;align-items:start}
+.qicon{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;margin-top:1px}
+.qicon.y{background:var(--green);color:var(--ink)} .qicon.n{background:var(--red-bg);color:var(--red)} .qicon.u{background:#FBFCE6;color:#7A7D00;border:1px solid var(--yellow)}
+.qrow .ql{font-weight:700;font-size:13.5px} .qrow .qd{font-size:12.5px;color:var(--muted);grid-column:2;overflow-wrap:anywhere}
+.qscore{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.qscore .r{display:flex;justify-content:space-between;gap:10px} .qscore .t{font-weight:800;border-top:1px dashed var(--line);padding-top:4px}
+.qnote{font-size:12px;color:var(--muted)}
+.seq{border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.seq .who{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.step{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:6px}
+.step:first-of-type{border-top:0;padding-top:0}
+.step .sh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.step .day{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.step .subj{font-weight:700;font-size:13.5px}
+.step .body{font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .check.ok{color:#15803D} .check.bad{color:var(--red)}
 .people{display:flex;flex-direction:column;gap:8px}
 .person{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
@@ -343,6 +360,53 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     }).join("");
   }
   function fact(k, v) { return v ? '<div class="fact"><p class="label">' + k + '</p><p class="v">' + esc(v) + "</p></div>" : ""; }
+  function parseChecks(r) { try { const c = JSON.parse(r.checks || ""); if (c && Array.isArray(c.checks)) return c; } catch (e) {} return null; }
+  function legacyChecks(r) {
+    const emp = r.employees === "" || r.employees == null || isNaN(Number(r.employees)) ? null : Number(r.employees);
+    return { legacy: true, checks: [
+      { label: "Revenue $25M or more", pass: null, detail: r.revenue ? r.revenue : "Not checked yet: found before the revenue rule (Dec 2026)" },
+      { label: "More than 70 employees", pass: emp === null ? null : emp > 70, detail: emp === null ? "Headcount unknown" : emp + " employees (job board estimate)" },
+      { label: "US-based", pass: /,\s*[A-Z]{2}\b|united states|usa/i.test(r.location || "") ? true : null, detail: r.location || "" },
+      { label: "Role owns quoting or estimating", pass: r.quoting_evidence ? true : null, detail: r.quoting_evidence ? "Quoted word for word from the post" : "No quote saved" }
+    ], score_parts: [] };
+  }
+  function qualHtml(r) {
+    const c = parseChecks(r) || legacyChecks(r);
+    const title = r.status === "Qualified" ? "How it qualified" : r.status === "Review" ? "Why it needs a human check" : "Why it was rejected";
+    const icon = p => p === true ? '<span class="qicon y" aria-label="Pass">✓</span>' : p === false ? '<span class="qicon n" aria-label="Fail">✕</span>' : '<span class="qicon u" aria-label="Unclear">?</span>';
+    let h = '<div class="qual ' + esc(r.status) + '"><p class="label">' + title + "</p>";
+    h += c.checks.map(x => '<div class="qrow">' + icon(x.pass) + '<span class="ql">' + esc(x.label) + "</span>" + (x.detail ? '<span class="qd">' + esc(x.detail) + "</span>" : "") + "</div>").join("");
+    if (c.score_parts && c.score_parts.length) {
+      const total = c.score_parts.reduce((a, b) => a + (Number(b.points) || 0), 0);
+      h += '<div class="qscore"><p class="label">Score ' + total + " / 100</p>" + c.score_parts.map(x => '<div class="r"><span>' + esc(x.label) + "</span><b>+" + esc(x.points) + "</b></div>").join("") + "</div>";
+    }
+    if (c.legacy) h += '<p class="qnote">Checked under the earlier rule. Revenue and headcount are confirmed when the list is re-checked.</p>';
+    return h + "</div>";
+  }
+  function proofOf(body) { const m = String(body || "").match(/[^.]*\b(got \d+x|went from|first quote back)[^.]*\./i); return m ? m[0].trim() : ""; }
+  function sequenceFor(r, c) {
+    const first = c ? (String(c.first_name || c.name || "").split(" ")[0] || "there") : "[First name]";
+    const job = r.job_title || "estimator";
+    const step1 = String(r.email_body || "").replace(/\[First name\]/g, first).replace(/\s*\[Your name\],?\s*Techjays\s*$/i, "").trim();
+    return [
+      { day: "Day 0 · Email 1", subject: r.email_subject, body: step1 },
+      { day: "Day 3 · Email 2 (same thread)", subject: "Re: " + (r.email_subject || ""), body: "Hi " + first + ", quick question on the " + job + " role. Is the bigger pain the time it takes to turn an RFQ into a quote, or quotes going out inconsistent depending on who builds them?\n\nEither way, that's the part we take off the estimator's desk." },
+      { day: "Day 7 · Email 3", subject: "how we price this", body: first + ", one more note. " + proofOf(r.email_body) + "\n\nWe price on outcomes, so you pay when quotes go out faster, not for hours spent building. If the " + job + " seat has been open " + (r.days_open || 0) + " days, it may be worth comparing against a hire. Open to a 20-minute look?" },
+      { day: "Day 12 · Email 4", subject: "right person?", body: first + ", if quoting isn't on your plate, who owns it at " + r.company + "? Happy to send this their way instead." }
+    ];
+  }
+  function seqHtml(r) {
+    const people = r.contacts || [];
+    const idx = Math.min(Number(state.who && state.who[r.id]) || 0, Math.max(people.length - 1, 0));
+    const c = people[idx] || null;
+    let h = '<div class="seq"><div class="head" style="display:flex;justify-content:space-between;gap:10px;align-items:center"><p class="label">Custom email sequence</p></div>';
+    h += '<div class="who">' + (people.length ? people.map((p, i) => '<button type="button" class="chip" data-who="' + i + '" aria-pressed="' + (i === idx) + '">' + esc(p.name) + (p.title ? " · " + esc(p.title) : "") + "</button>").join("") : '<span class="qnote">No contact yet, so the name stays as [First name].</span>') + "</div>";
+    h += sequenceFor(r, c).map((s, i) => '<div class="step"><div class="sh"><span class="day">' + esc(s.day) + '</span><button type="button" class="copy" data-copyel="seq-' + i + '">Copy</button></div><div id="seq-' + i + '"><p class="subj">Subject: ' + esc(s.subject) + '</p><p class="body">' + esc(s.body) + "</p></div></div>").join("");
+    const ok = r.message_check === "PASS";
+    h += '<p class="check ' + (ok ? "ok" : "bad") + '">' + (ok ? "Fact check passed: every number and quote in email 1 is verified against the job post." : esc(r.message_check || "Not fact-checked")) + "</p>";
+    h += '<p class="qnote">' + (c ? "Sent to " + esc(c.email) + ". " : "") + "Emails 2 to 4 are the Instantly campaign follow-ups with this company's details filled in. The sending inbox adds the signature.</p>";
+    return h + "</div>";
+  }
   function renderDetail() {
     const r = state.rows.find(x => String(x.id) === String(state.sel));
     if (!r) { $("detail").innerHTML = '<p class="empty">Select a prospect to see the evidence, call opener and email.</p>'; return; }
@@ -350,6 +414,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     let h = '<div class="detail"><div class="dh"><div class="pills"><span class="pill ' + esc(r.status) + '">' + esc(r.status) + "</span>" + (r.tier && r.status !== "Rejected" ? '<span class="pill ' + esc(r.tier) + '">' + esc(r.tier) + "</span>" : "") + '<span class="score"><span class="meter"><i style="width:' + (Number(r.score) || 0) + '%"></i></span>Score ' + (Number(r.score) || 0) + "</span></div><h2>" + esc(r.company) + '</h2><p class="meta">' + esc(r.job_title) + " · " + esc(r.location) + (r.found_on ? " · found " + esc(r.found_on) : "") + "</p></div>" +
       '<p class="why ' + esc(r.status) + '"><b>' + (r.status === "Qualified" ? "Why it qualified: " : r.status === "Review" ? "Check before calling: " : "Why it was rejected: ") + "</b>" + esc(r.why) + "</p>" +
       '<div class="facts">' + fact("Who to call", r.who_to_call) + fact("Industry", r.industry) + fact("Revenue", r.revenue || "Not checked yet") + fact("Employees", r.employees || "Not verified") + fact("Days open", r.days_open) + fact("Found on", r.job_boards) + fact("Tools named in post", r.tools_named) + "</div>";
+    h += qualHtml(r);
     const people = r.contacts || [];
     if (people.length) {
       h += '<div class="people"><p class="label">Contacts (Molesets, work email + title)</p>' + people.map((c, i) => '<div class="person"><div style="min-width:0"><p class="n">' + esc(c.name) + '</p><p class="t">' + esc(c.title) + (c.state ? " · " + esc(c.state) : "") + '</p><p class="e"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a></p></div><div class="acts">' + (c.email_grade ? '<span class="grade" title="Molesets email quality grade">' + esc(c.email_grade) + "</span>" : "") + '<button type="button" class="copy" data-email="' + esc(c.email) + '">Copy email</button>' + (/^https?:\/\//.test(c.linkedin || "") ? '<a class="copy" style="text-decoration:none" href="' + esc(c.linkedin) + '" target="_blank" rel="noopener">LinkedIn ↗</a>' : "") + "</div></div>").join("") + "</div>";
@@ -358,7 +423,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     }
     if (r.quoting_evidence || r.other_duties_evidence) h += '<div class="evid"><p class="label">Evidence from the job post</p>' + (r.quoting_evidence ? '<p class="quote"><span class="label">Owns quoting</span>“' + esc(r.quoting_evidence) + "”</p>" : "") + (r.other_duties_evidence ? '<p class="quote"><span class="label">Also does</span>“' + esc(r.other_duties_evidence) + "”</p>" : "") + "</div>";
     if (r.call_opener) h += '<div class="script call"><div class="head"><p class="label">Call opener</p><button type="button" class="copy" data-copy="call">Copy</button></div><p class="body" id="txt-call">' + esc(r.call_opener) + '\n\n<span class="q">' + esc(r.call_question) + "</span></p></div>";
-    if (r.email_body) h += '<div class="script mail"><div class="head"><p class="label">Email</p><button type="button" class="copy" data-copy="mail">Copy</button></div><p class="body" id="txt-mail"><b>Subject: ' + esc(r.email_subject) + "</b>\n\n" + esc(r.email_body) + '</p><p class="check ' + (ok ? "ok" : "bad") + '">' + (ok ? "Fact check passed: every number and quote is verified." : esc(r.message_check || "Not fact-checked")) + "</p></div>";
+    if (r.email_body) h += seqHtml(r);
     else if (r.status !== "Rejected") h += '<p class="why">No outreach written for this prospect yet.</p>';
     if (/^https?:\/\//.test(r.job_link || "")) h += '<a class="joblink" href="' + esc(r.job_link) + '" target="_blank" rel="noopener">Open the job post ↗</a>';
     if (r.source && /test/i.test(r.source)) h += '<p style="font-size:12px;color:var(--muted)">Source: ' + esc(r.source) + "</p>";
@@ -395,6 +460,15 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     if (chip) { state.filter = chip.dataset.f; store.set("drg.filter", state.filter); render(); return; }
     const item = e.target.closest(".item");
     if (item) { state.sel = item.dataset.id; renderList(); renderDetail(); if (window.innerWidth < 900) $("detail").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    const wh = e.target.closest("[data-who]");
+    if (wh) { state.who = state.who || {}; state.who[state.sel] = Number(wh.dataset.who); renderDetail(); return; }
+    const ck = e.target.closest("[data-copyel]");
+    if (ck) {
+      const el = $(ck.dataset.copyel); const text = el ? el.innerText : "";
+      const done = () => { ck.textContent = "Copied"; setTimeout(() => { ck.textContent = "Copy"; }, 1500); };
+      try { navigator.clipboard.writeText(text).then(done, () => { ck.textContent = "Select and copy"; }); } catch (x) { ck.textContent = "Select and copy"; }
+      return;
+    }
     const ce = e.target.closest("[data-email]");
     if (ce) {
       const em = ce.dataset.email;
