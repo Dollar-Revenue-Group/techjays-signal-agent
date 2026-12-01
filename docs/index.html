@@ -423,7 +423,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     }
     if (r.quoting_evidence || r.other_duties_evidence) h += '<div class="evid"><p class="label">Evidence from the job post</p>' + (r.quoting_evidence ? '<p class="quote"><span class="label">Owns quoting</span>“' + esc(r.quoting_evidence) + "”</p>" : "") + (r.other_duties_evidence ? '<p class="quote"><span class="label">Also does</span>“' + esc(r.other_duties_evidence) + "”</p>" : "") + "</div>";
     if (r.call_opener) h += '<div class="script call"><div class="head"><p class="label">Call opener</p><button type="button" class="copy" data-copy="call">Copy</button></div><p class="body" id="txt-call">' + esc(r.call_opener) + '\n\n<span class="q">' + esc(r.call_question) + "</span></p></div>";
-    if (r.email_body) h += seqHtml(r);
+    if (r.email_body && r.status === "Qualified") h += seqHtml(r);
     else if (r.status !== "Rejected") h += '<p class="why">No outreach written for this prospect yet.</p>';
     if (/^https?:\/\//.test(r.job_link || "")) h += '<a class="joblink" href="' + esc(r.job_link) + '" target="_blank" rel="noopener">Open the job post ↗</a>';
     if (r.source && /test/i.test(r.source)) h += '<p style="font-size:12px;color:var(--muted)">Source: ' + esc(r.source) + "</p>";
