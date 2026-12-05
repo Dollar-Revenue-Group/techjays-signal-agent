@@ -303,7 +303,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
       const d = await api("prospects");
       store.set(KEY, state.code);
       $("gate").hidden = true; $("app").hidden = false;
-      setRows(d.rows || []);
+      state.posts = d.posts_checked; setRows(d.rows || []);
       refreshStatus();
       setInterval(refreshProspects, 60000);
       setInterval(() => { if (!state.active) refreshStatus(); }, 30000);
@@ -321,10 +321,10 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     state.rows = rows; state.loaded = true;
     if (!rows.some(r => String(r.id) === String(state.sel))) state.sel = rows[0] ? rows[0].id : null;
     render();
-    $("fresh").textContent = "Live from n8n · " + rows.length + " job posts · updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    $("fresh").textContent = "Live from n8n · " + rows.length + " companies · updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
   async function refreshProspects() {
-    try { const d = await api("prospects"); setRows(d.rows || []); notice("", ""); }
+    try { const d = await api("prospects"); state.posts = d.posts_checked; setRows(d.rows || []); notice("", ""); }
     catch (e) { if (e.kind === "code") { store.del(KEY); location.reload(); return; } notice("err", "<b>Couldn't refresh prospects.</b> " + esc(e.message) + " Showing the last list loaded."); }
   }
   async function refreshStatus() {
@@ -340,7 +340,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
   function renderKpis() {
     const c = s => state.rows.filter(r => r.status === s).length;
     $("k-q").textContent = c("Qualified"); $("k-hot").textContent = state.rows.filter(r => r.status !== "Rejected" && r.tier === "Hot").length;
-    $("k-r").textContent = c("Review"); $("k-x").textContent = c("Rejected"); $("k-all").textContent = state.rows.length;
+    $("k-r").textContent = c("Review"); $("k-x").textContent = c("Rejected"); $("k-all").textContent = state.posts || state.rows.length;
   }
   function renderChips() {
     $("chips").innerHTML = ["All", "Qualified", "Review", "Rejected"].map(o => {
@@ -356,7 +356,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     if (!rows.some(r => String(r.id) === String(state.sel))) state.sel = rows[0].id;
     $("list").innerHTML = rows.map(r => {
       const s = Number(r.score) || 0;
-      return '<button type="button" class="item" data-id="' + esc(r.id) + '" aria-current="' + (String(r.id) === String(state.sel)) + '"><div style="min-width:0"><p class="co">' + esc(r.company) + '</p><p class="meta">' + esc(r.job_title) + " · " + esc(r.location) + (r.days_open !== "" && r.days_open != null ? " · " + esc(r.days_open) + " days open" : "") + ((r.contacts || []).length ? " · " + r.contacts.length + (r.contacts.length === 1 ? " contact" : " contacts") : "") + '</p></div><div class="right"><span class="pill ' + esc(r.status) + '">' + esc(r.status) + '</span><span class="score"><span class="meter"><i style="width:' + Math.max(0, Math.min(100, s)) + '%"></i></span>' + s + "</span></div></button>";
+      return '<button type="button" class="item" data-id="' + esc(r.id) + '" aria-current="' + (String(r.id) === String(state.sel)) + '"><div style="min-width:0"><p class="co">' + esc(r.company) + '</p><p class="meta">' + esc(r.job_title) + (r.other_posts && r.other_posts.length ? " +" + r.other_posts.length + " more" : "") + " · " + esc(r.location) + (r.days_open !== "" && r.days_open != null ? " · " + esc(r.days_open) + " days open" : "") + ((r.contacts || []).length ? " · " + r.contacts.length + (r.contacts.length === 1 ? " contact" : " contacts") : "") + '</p></div><div class="right"><span class="pill ' + esc(r.status) + '">' + esc(r.status) + '</span><span class="score"><span class="meter"><i style="width:' + Math.max(0, Math.min(100, s)) + '%"></i></span>' + s + "</span></div></button>";
     }).join("");
   }
   function fact(k, v) { return v ? '<div class="fact"><p class="label">' + k + '</p><p class="v">' + esc(v) + "</p></div>" : ""; }
@@ -385,15 +385,15 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
   }
   function proofOf(body) { const m = String(body || "").match(/[^.]*\b(got \d+x|went from|first quote back)[^.]*\./i); return m ? m[0].trim() : ""; }
   function sequenceFor(r, c) {
+    // Every step is agent-written for this company (Vaibhav, 4 Dec). Days and subjects match the Instantly campaign.
     const first = c ? (String(c.first_name || c.name || "").split(" ")[0] || "there") : "[First name]";
-    const job = r.job_title || "estimator";
-    const step1 = String(r.email_body || "").replace(/\[First name\]/g, first).replace(/\s*\[Your name\],?\s*Techjays\s*$/i, "").trim();
+    const fill = t => String(t || "").replace(/\[First name\]/g, first).replace(/\s*\[Your name\],?\s*Techjays\s*$/i, "").trim();
     return [
-      { day: "Day 0 · Email 1", subject: r.email_subject, body: step1 },
-      { day: "Day 3 · Email 2 (same thread)", subject: "Re: " + (r.email_subject || ""), body: "Hi " + first + ", quick question on the " + job + " role. Is the bigger pain the time it takes to turn an RFQ into a quote, or quotes going out inconsistent depending on who builds them?\n\nEither way, that's the part we take off the estimator's desk." },
-      { day: "Day 7 · Email 3", subject: "how we price this", body: first + ", one more note. " + proofOf(r.email_body) + "\n\nWe price on outcomes, so you pay when quotes go out faster, not for hours spent building. If the " + job + " seat has been open " + (r.days_open || 0) + " days, it may be worth comparing against a hire. Open to a 20-minute look?" },
-      { day: "Day 12 · Email 4", subject: "right person?", body: first + ", if quoting isn't on your plate, who owns it at " + r.company + "? Happy to send this their way instead." }
-    ];
+      { day: "Day 0 · Email 1", subject: r.email_subject, body: fill(r.email_body) },
+      { day: "Day 3 · Email 2 (same thread)", subject: "Re: " + (r.email_subject || ""), body: fill(r.email_2_body) },
+      { day: "Day 7 · Email 3", subject: "how we price this", body: fill(r.email_3_body) },
+      { day: "Day 12 · Email 4", subject: "right person?", body: fill(r.email_4_body) }
+    ].filter(s => s.body);
   }
   function seqHtml(r) {
     const people = r.contacts || [];
@@ -403,8 +403,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     h += '<div class="who">' + (people.length ? people.map((p, i) => '<button type="button" class="chip" data-who="' + i + '" aria-pressed="' + (i === idx) + '">' + esc(p.name) + (p.title ? " · " + esc(p.title) : "") + "</button>").join("") : '<span class="qnote">No contact yet, so the name stays as [First name].</span>') + "</div>";
     h += sequenceFor(r, c).map((s, i) => '<div class="step"><div class="sh"><span class="day">' + esc(s.day) + '</span><button type="button" class="copy" data-copyel="seq-' + i + '">Copy</button></div><div id="seq-' + i + '"><p class="subj">Subject: ' + esc(s.subject) + '</p><p class="body">' + esc(s.body) + "</p></div></div>").join("");
     const ok = r.message_check === "PASS";
-    h += '<p class="check ' + (ok ? "ok" : "bad") + '">' + (ok ? "Fact check passed: every number and quote in email 1 is verified against the job post." : esc(r.message_check || "Not fact-checked")) + "</p>";
-    h += '<p class="qnote">' + (c ? "Sent to " + esc(c.email) + ". " : "") + "Emails 2 to 4 are the Instantly campaign follow-ups with this company's details filled in. The sending inbox adds the signature.</p>";
+    h += '<p class="check ' + (ok ? "ok" : "bad") + '">' + (ok ? "Fact check passed: every number and quote in all four emails is verified against the job post." : esc(r.message_check || "Not fact-checked")) + "</p>";
+    h += '<p class="qnote">' + (c ? "Sent to " + esc(c.email) + ". " : "") + "All four emails are written by the agent for this company and sent by the Instantly campaign. The sending inbox adds the signature.</p>";
     return h + "</div>";
   }
   function renderDetail() {
@@ -426,13 +426,14 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     if (r.email_body && r.status === "Qualified") h += seqHtml(r);
     else if (r.status !== "Rejected") h += '<p class="why">No outreach written for this prospect yet.</p>';
     if (/^https?:\/\//.test(r.job_link || "")) h += '<a class="joblink" href="' + esc(r.job_link) + '" target="_blank" rel="noopener">Open the job post ↗</a>';
+    if (r.other_posts && r.other_posts.length) h += '<div class="fact" style="margin-top:12px"><p class="label">Also hiring (same company, one outreach only)</p>' + r.other_posts.map(o => '<p class="v">' + (/^https?:\/\//.test(o.job_link || "") ? '<a href="' + esc(o.job_link) + '" target="_blank" rel="noopener">' + esc(o.job_title) + "</a>" : esc(o.job_title)) + (o.location ? " · " + esc(o.location) : "") + "</p>").join("") + "</div>";
     if (r.source && /test/i.test(r.source)) h += '<p style="font-size:12px;color:var(--muted)">Source: ' + esc(r.source) + "</p>";
     $("detail").innerHTML = h + "</div>";
   }
   function render() { renderKpis(); renderChips(); renderList(); renderDetail(); }
 
   // ---------- CSV ----------
-  const COLS = [["found_on","Found on"],["status","Status"],["tier","Tier"],["score","Score"],["why","Why"],["company","Company"],["domain","Domain"],["revenue","Revenue"],["employees","Employees"],["industry","Industry"],["job_title","Job title"],["location","Location"],["posted","Posted"],["days_open","Days open"],["job_boards","Job boards"],["job_link","Job link"],["quoting_evidence","Quoting evidence"],["other_duties_evidence","Other duties evidence"],["tools_named","Tools named"],["who_to_call","Who to call"],["call_opener","Call opener"],["call_question","Call question"],["email_subject","Email subject"],["email_body","Email body"],["message_check","Message check"],["source","Source"],["contact_status","Contact status"],["c1_name","Contact 1 name"],["c1_title","Contact 1 title"],["c1_email","Contact 1 email"],["c1_linkedin","Contact 1 LinkedIn"],["c2_name","Contact 2 name"],["c2_title","Contact 2 title"],["c2_email","Contact 2 email"],["c2_linkedin","Contact 2 LinkedIn"]];
+  const COLS = [["found_on","Found on"],["status","Status"],["tier","Tier"],["score","Score"],["why","Why"],["company","Company"],["domain","Domain"],["revenue","Revenue"],["employees","Employees"],["industry","Industry"],["job_title","Job title"],["location","Location"],["posted","Posted"],["days_open","Days open"],["job_boards","Job boards"],["job_link","Job link"],["quoting_evidence","Quoting evidence"],["other_duties_evidence","Other duties evidence"],["tools_named","Tools named"],["who_to_call","Who to call"],["call_opener","Call opener"],["call_question","Call question"],["email_subject","Email subject"],["email_body","Email body"],["email_2_body","Email 2 body"],["email_3_body","Email 3 body"],["email_4_body","Email 4 body"],["message_check","Message check"],["source","Source"],["contact_status","Contact status"],["c1_name","Contact 1 name"],["c1_title","Contact 1 title"],["c1_email","Contact 1 email"],["c1_linkedin","Contact 1 LinkedIn"],["c2_name","Contact 2 name"],["c2_title","Contact 2 title"],["c2_email","Contact 2 email"],["c2_linkedin","Contact 2 LinkedIn"]];
   function csvValue(r, k) {
     const m = /^c([12])_(name|title|email|linkedin)$/.exec(k);
     if (m) { const c = (r.contacts || [])[Number(m[1]) - 1]; return c ? c[m[2]] : ""; }
